@@ -1,0 +1,73 @@
+# Baseline scenario (S0-style). All internal units: s, m, m/s.
+# Demand values are in veh/h for readability; the code converts them.
+scenario_id: S3_baseline
+seed: 1
+
+sim:
+  dt_s: 0.1
+  duration_s: 3600
+  warmup_s: 300
+  log_every_s: 1.0        # truth log sampling interval
+
+geometry:
+  length_m: 4000          # mainline entry at 0 m, exit at 4000 m
+  lanes: [L, R]           # left, right; no lane changing
+  merge_start_m: 3000     # merge zone starts here (ramp nose)
+  merge_end_m: 3250       # ramp vehicles must merge before this point
+  ramp_storage_m: 200     # ramp section before the merge zone
+
+demand:                   # piecewise constant, veh/h
+  # [start_s, end_s, mainline_total, ramp]
+  periods:
+    - [0,    900,  2400, 300]
+    - [900,  2700, 3000, 500]
+    - [2700, 3600, 2400, 300]
+  entry_speed_mps: 25.0   # target speed for vehicles entering the mainline
+  ramp_entry_speed_mps: 20.0
+
+vehicles:
+  heterogeneous: true     # false -> every car uses the mean values
+  truck_share: 0.10
+  car:
+    v0_mean: 30.0
+    v0_sd: 3.0
+    T_min: 1.2
+    T_max: 1.8
+    s0: 2.0
+    a: 1.0
+    b: 1.5
+    length: 5.0
+  truck:
+    v0: 25.0
+    T: 2.0
+    s0: 2.0
+    a: 0.5
+    b: 1.5
+    length: 12.0
+
+merge:
+  b_safe: 4.0             # max braking (m/s^2) a merge may impose on anyone
+  min_gap_m: 1.0          # both gaps (to new leader, for new follower) must be at least 1 m
+  lead_s: 0.0             # optional gap acceptance: extra lead gap in seconds of own speed
+  lag_s: 0.0              # optional gap acceptance: extra lag gap in seconds of follower speed
+  yield_cooldown_s: 2.0   # zipper: each mainline driver lets in at most one ramp car per 2 s
+  b_end: 4.0              # how firmly the first ramp car brakes for the end of the zone
+  urgent_m: 30            # a ramp car stuck in the last 30 m of the zone counts as urgent
+  coop_share: 0.0         # off: even 0.15 tipped the right lane into gridlock in tests
+  yield_range_m: 100      # a cooperative driver reacts to ramp cars up to 100 m ahead
+  b_coop: 2.0             # max extra braking (m/s^2) a cooperative driver accepts
+
+disturbance:
+  enabled: true
+  time_s: 600
+  lane: R
+  near_position_m: 1500   # the vehicle closest to this point brakes
+  decel_mps2: 3.0
+  target_speed_mps: 15.0
+  hold_s: 5.0
+
+detectors:
+  interval_s: 30
+  stations:               # one detector per lane at each station
+    D1: 2500
+    D2: 3500

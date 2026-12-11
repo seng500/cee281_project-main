@@ -1,0 +1,68 @@
+# Gap-seeking merge rule, braking OFF-PEAK (15 min, 5 km, to a stop). Compare with gs_nobrake.
+# Changes from baseline.yaml:
+#   - on-ramp storage 200 m -> 1000 m, so the ramp queue stays on the ramp
+#   - upstream section 3 km -> 8 km, so the mainline queue stays on the road
+#   - 30 min per demand period, lower demand before and after the peak,
+#     so traffic settles before demand changes and the queue can clear
+# This run is identical to rev_baseline / rev_peak_brake (same seed) except
+# that no vehicle brakes, so the difference isolates the braking effect.
+scenario_id: gs_baseline
+seed: 1
+
+sim:
+  dt_s: 0.1
+  duration_s: 5400          # 90 min
+  warmup_s: 300
+  log_every_s: 1.0
+
+geometry:
+  length_m: 9000            # 8 km upstream of the merge + 1 km downstream
+  lanes: [L, R]
+  merge_start_m: 8000
+  merge_end_m: 8250
+  ramp_storage_m: 1000
+
+demand:                     # [start_s, end_s, mainline_total, ramp] veh/h
+  periods:
+    - [0,    1800, 2000, 200]   # right lane 1200 veh/h, well below capacity
+    - [1800, 3600, 3000, 500]   # right lane 2000 veh/h, above capacity (peak)
+    - [3600, 5400, 2000, 200]   # right lane 1200 veh/h, queue clears
+  entry_speed_mps: 25.0
+  ramp_entry_speed_mps: 20.0
+
+vehicles:
+  heterogeneous: true
+  truck_share: 0.10
+  car: {v0_mean: 30.0, v0_sd: 3.0, T_min: 1.2, T_max: 1.8, s0: 2.0, a: 1.0, b: 1.5, length: 5.0}
+  truck: {v0: 25.0, T: 2.0, s0: 2.0, a: 0.5, b: 1.5, length: 12.0}
+
+merge:
+  mode: gap_seek            # ramp cars match main-road speed and brake for the zone end only when they must
+  lookahead_m: 100          # start following the main-road vehicle ahead 100 m before the zone
+  b_seek: 2.0               # max braking (m/s^2) used to line up behind a gap
+  b_stop_trigger: 2.0       # brake for the zone end once stopping there needs more than this
+  b_safe: 4.0
+  min_gap_m: 1.0
+  lead_s: 0.0
+  lag_s: 0.0
+  yield_cooldown_s: 2.0
+  b_end: 4.0
+  urgent_m: 30
+  coop_share: 0.0
+  yield_range_m: 100
+  b_coop: 2.0
+
+disturbance:
+  enabled: true
+  time_s: 900
+  lane: R
+  near_position_m: 5000
+  decel_mps2: 3.0
+  target_speed_mps: 0.0       # brakes to a full stop (a 15 m/s slowdown faded within ~100 m in tests)
+  hold_s: 5.0
+
+detectors:
+  interval_s: 30
+  stations:
+    D1: 7500                # 0.5 km before the merge
+    D2: 8500                # 0.5 km after the merge

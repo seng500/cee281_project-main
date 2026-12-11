@@ -1,0 +1,48 @@
+# S5: baseline scenario (normal 1.2-1.8 s car time gaps) plus a virtual
+# stop-bar ramp meter on the on-ramp. Everything above the "meter:" block
+# is identical to baseline.yaml -- only the car T_min/T_max differ from
+# S4_short_gap.yaml, reverted back to baseline's values.
+scenario_id: S5_meter
+seed: 1
+sim: {dt_s: 0.1, duration_s: 3600, warmup_s: 300, log_every_s: 1.0}
+geometry:
+  length_m: 4000
+  lanes: [L, R]
+  merge_start_m: 3000
+  merge_end_m: 3250
+  ramp_storage_m: 200
+demand:
+  periods:
+  - [0, 900, 2400, 300]
+  - [900, 2700, 3000, 500]
+  - [2700, 3600, 2400, 300]
+  entry_speed_mps: 25.0
+  ramp_entry_speed_mps: 20.0
+vehicles:
+  heterogeneous: true
+  truck_share: 0.1
+  car: {v0_mean: 30.0, v0_sd: 3.0, T_min: 1.2, T_max: 1.8, s0: 2.0, a: 1.0, b: 1.5,
+    length: 5.0}
+  truck: {v0: 25.0, T: 2.0, s0: 2.0, a: 0.5, b: 1.5, length: 12.0}
+merge: {b_safe: 4.0, min_gap_m: 1.0, lead_s: 0.0, lag_s: 0.0, yield_cooldown_s: 2.0,
+  b_end: 4.0, urgent_m: 30, coop_share: 0.0, yield_range_m: 100, b_coop: 2.0}
+disturbance: {enabled: true, time_s: 600, lane: R, near_position_m: 1500, decel_mps2: 3.0,
+  target_speed_mps: 15.0, hold_s: 5.0}
+detectors:
+  interval_s: 30
+  stations: {D1: 2500, D2: 3500}
+
+# --- ramp metering (new for S5) ---
+meter:
+  enabled: true
+  type: alinea          # "fixed" for constant-rate metering instead
+  meter_x_m: 2950        # virtual stop bar; must sit between ramp start (2800) and merge start (3000)
+  rate_vph: 600          # fixed-time rate, or ALINEA's starting rate
+  min_rate_vph: 240
+  max_rate_vph: 900
+  K_R: 70
+  target_occupancy: 14    # D2 occupancy never reaches ~20% here, so that target never
+                           # bound the controller -- 14 actually engages the feedback
+  control_interval_s: 30
+  release_zone_m: 15
+  occ_station: D2

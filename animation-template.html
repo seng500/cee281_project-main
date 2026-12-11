@@ -1,0 +1,61 @@
+<div id="freeway-motion">
+  <h3>Freeway: Car Following, Braking & Ramp Merging</h3>
+  <div class="viz-controls">
+    <button type="button" class="btn btn-primary" id="fm-play">Play</button>
+    <label class="form-label">Playback speed <select class="form-select" id="fm-rate"><option value="1">1×</option><option value="5" selected>5×</option><option value="10">10×</option></select></label>
+    <label class="form-label">View <select class="form-select" id="fm-view"><option value="all">Full road</option><option value="brake">Braking area</option><option value="merge" selected>Ramp merge area</option></select></label>
+  </div>
+  <div class="viz-row tabular-nums"><span id="fm-time"></span><span id="fm-event"></span></div>
+  <label class="form-label" for="fm-scrub">Simulation time (s)</label>
+  <input class="form-range" type="range" id="fm-scrub" step="0.1">
+  <svg id="fm-road" role="img" aria-label="Vehicles travel from left to right. Rectangles represent vehicles; ramp vehicles merge into the right lane."></svg>
+  <div class="viz-row text-small"><span style="color:var(--green)">● ≥ 80 km/h</span><span style="color:var(--orange)">● 40–80 km/h</span><span style="color:var(--red)">● &lt; 40 km/h</span><span>Outline: braking vehicle · Dot: from ramp · Long body: truck</span></div>
+  <div id="fm-detail" class="text-small" aria-live="polite"></div>
+</div>
+<style>
+#freeway-motion #fm-road{width:100%;height:270px;display:block}
+#freeway-motion #fm-road text{fill:var(--foreground);font-size:12px}
+#freeway-motion .lane{stroke:var(--border);stroke-width:1;fill:none}
+</style>
+<script>
+(() => {
+const data=__SIM_DATA__;
+const root=document.getElementById('freeway-motion'), road=root.querySelector('#fm-road'),
+play=root.querySelector('#fm-play'), rate=root.querySelector('#fm-rate'), view=root.querySelector('#fm-view'), scrub=root.querySelector('#fm-scrub');
+const frames=data.frames, start=frames[0][0], end=frames[frames.length-1][0], g=data.geometry;
+const rampIds=new Set(frames.flatMap(f=>f[1].filter(c=>c[1]==="ramp").map(c=>c[0])));
+let t=start, running=false, previous=0;
+scrub.min=start;scrub.max=end;scrub.value=t;
+function restore(state){if(!state)return;const s=state.privateContent||{};if(Number.isFinite(s.t))t=Math.max(start,Math.min(end,s.t));if(['all','brake','merge'].includes(s.view))view.value=s.view;if(['1','5','10'].includes(String(s.rate)))rate.value=s.rate;scrub.value=t;draw();}
+function save(){if(window.openai?.setWidgetState)window.openai.setWidgetState({modelContent:{scenario:data.scenario,time_s:+t.toFixed(1),view:view.value},privateContent:{t,view:view.value,rate:rate.value}}).catch(()=>{});}
+function el(tag,attrs,text){const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v]of Object.entries(attrs))n.setAttribute(k,v);if(text!==undefined)n.textContent=text;road.appendChild(n);return n;}
+function draw(){
+const w=Math.max(280,root.clientWidth),h=270;road.setAttribute('viewBox',`0 0 ${w} ${h}`);road.replaceChildren();
+let lo=0,hi=g.length_m;if(view.value==='brake'){lo=1100;hi=2100;}if(view.value==='merge'){lo=g.merge_start_m-g.ramp_storage_m-100;hi=g.merge_end_m+250;}
+const x=p=>38+(p-lo)/(hi-lo)*(w-54), y={L:65,R:112,ramp:197};
+const zone0=Math.max(lo,g.merge_start_m),zone1=Math.min(hi,g.merge_end_m);
+if(zone1>zone0)el('rect',{x:x(zone0),y:87,width:x(zone1)-x(zone0),height:139,fill:'var(--viz-series-1)',opacity:.1});
+for(const ln of ['L','R']){el('path',{d:`M38 ${y[ln]-16} H${w-16} M38 ${y[ln]+16} H${w-16}`,class:'lane'});el('text',{x:4,y:y[ln]+4},ln==='L'?'Left':'Right');}
+if(hi>=g.merge_start_m-g.ramp_storage_m&&lo<=g.merge_end_m){el('path',{d:`M${x(Math.max(lo,g.merge_start_m-g.ramp_storage_m))} 197 H${x(g.merge_start_m)} L${x(g.merge_end_m)} 112`,class:'lane'});el('text',{x:4,y:201},'Ramp');if(x(g.merge_start_m)>=38&&x(g.merge_start_m)<w-90)el('text',{x:x(g.merge_start_m),y:242},'Merge zone →');}
+for(let k=0;k<=3;k++){const p=lo+(hi-lo)*k/3;el('text',{x:x(p),y:30,'text-anchor':k===0?'start':k===3?'end':'middle'},`${Math.round(p)} m`);}
+el('text',{x:w-16,y:265,'text-anchor':'end'},'Travel direction →');
+const laneY=(lane,pos)=>lane==="ramp"?197-85*Math.max(0,Math.min(1,(pos-g.merge_start_m)/(g.merge_end_m-g.merge_start_m))):y[lane];
+const i=Math.min(frames.length-1,Math.max(0,Math.floor(t-start))),a=frames[i],b=frames[Math.min(i+1,frames.length-1)],f=t-a[0],next=new Map(b[1].map(c=>[c[0],c]));
+for(const car of a[1]){const n=next.get(car[0]);let pos=car[2],yy=laneY(car[1],car[2]),v=car[3];if(n){pos+=(n[2]-pos)*f;yy+=(laneY(n[1],n[2])-yy)*f;v+=(n[3]-v)*f;}if(pos<lo||pos>hi)continue;
+const speed=v*3.6,width=Math.max(view.value==='all'?3:6,car[4]/(hi-lo)*(w-54));
+const mark=el('rect',{x:x(pos)-width,y:yy-6,width,height:12,rx:2,fill:speed>=80?'var(--green)':speed>=40?'var(--orange)':'var(--red)',stroke:car[0]===a[3]?'var(--foreground)':'none','stroke-width':2});
+const title=document.createElementNS('http://www.w3.org/2000/svg','title');title.textContent=`Vehicle ${car[0]} · ${car[4]>5?'Truck':'Car'} · ${speed.toFixed(1)} km/h · ${pos.toFixed(0)} m`;mark.appendChild(title);if(rampIds.has(car[0]))el("circle",{cx:x(pos)-width/2,cy:yy-11,r:3,fill:"var(--foreground)"});}
+root.querySelector('#fm-time').textContent=`Time: ${t.toFixed(1)} s`;
+root.querySelector('#fm-event').textContent=t<data.disturbance.time_s?'Braking event pending':`Braking triggered at ${data.disturbance.time_s} s`;
+if(!running)root.querySelector('#fm-detail').textContent=`On ramp: ${a[1].filter(c=>c[1]==="ramp").length} vehicles · Entry queues: Left ${a[2][0]} / Right ${a[2][1]} / Ramp ${a[2][2]}`;
+}
+play.onclick=()=>{running=!running;if(running&&t>=end)t=start;play.textContent=running?'Pause':'Play';draw();save();};
+scrub.oninput=()=>{t=+scrub.value;draw();};scrub.onchange=save;
+view.onchange=()=>{draw();save();};rate.onchange=save;
+new ResizeObserver(draw).observe(root);
+restore(window.openai?.widgetState);
+window.addEventListener('openai:set_globals',e=>restore(e.detail?.globals?.widgetState));
+function tick(now){const dt=previous?Math.min((now-previous)/1000,.1):0;previous=now;if(running){t=Math.min(end,t+dt*+rate.value);scrub.value=t;draw();if(t>=end){running=false;play.textContent='Play';draw();save();}}requestAnimationFrame(tick);}
+draw();requestAnimationFrame(tick);
+})();
+</script>

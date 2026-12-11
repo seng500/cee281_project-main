@@ -1,0 +1,31 @@
+# S2: braking disturbance moved into the peak (t = 1200 s, 2.0 km)
+# Everything else is identical to baseline.yaml.
+scenario_id: S2_peak_disturbance
+seed: 1
+sim: {dt_s: 0.1, duration_s: 3600, warmup_s: 300, log_every_s: 1.0}
+geometry:
+  length_m: 4000
+  lanes: [L, R]
+  merge_start_m: 3000
+  merge_end_m: 3250
+  ramp_storage_m: 200
+demand:
+  periods:
+  - [0, 900, 2400, 300]
+  - [900, 2700, 3000, 500]
+  - [2700, 3600, 2400, 300]
+  entry_speed_mps: 25.0
+  ramp_entry_speed_mps: 20.0
+vehicles:
+  heterogeneous: true
+  truck_share: 0.1
+  car: {v0_mean: 30.0, v0_sd: 3.0, T_min: 1.2, T_max: 1.8, s0: 2.0, a: 1.0, b: 1.5,
+    length: 5.0}
+  truck: {v0: 25.0, T: 2.0, s0: 2.0, a: 0.5, b: 1.5, length: 12.0}
+merge: {b_safe: 4.0, min_gap_m: 1.0, lead_s: 0.0, lag_s: 0.0, yield_cooldown_s: 2.0,
+  b_end: 4.0, urgent_m: 30, coop_share: 0.0, yield_range_m: 100, b_coop: 2.0}
+disturbance: {enabled: true, time_s: 1200, lane: R, near_position_m: 2000, decel_mps2: 3.0,
+  target_speed_mps: 15.0, hold_s: 5.0}
+detectors:
+  interval_s: 30
+  stations: {D1: 2500, D2: 3500}
